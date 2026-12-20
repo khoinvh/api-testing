@@ -1,0 +1,31 @@
+// Jenkins pipeline for the API test suite.
+// Needs: JDK 11+ on the agent, Allure Jenkins plugin, and credentials "api-test-user" (username/password).
+pipeline {
+    agent any
+
+    parameters {
+        choice(name: 'ENV', choices: ['staging', 'restful-booker', 'local'], description: 'config/<ENV>.properties to use')
+    }
+
+    triggers {
+        cron('H 1 * * *')
+    }
+
+    stages {
+        stage('API tests') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'api-test-user',
+                        usernameVariable: 'API_USER', passwordVariable: 'API_PASS')]) {
+                    sh "./mvnw -B test -Denv=${params.ENV}"
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit 'target/surefire-reports/*.xml'
+            allure results: [[path: 'target/allure-results']]
+        }
+    }
+}

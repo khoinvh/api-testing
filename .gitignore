@@ -1,0 +1,13 @@
+target/
+allure-results/
+allure-report/
+newman/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+# real client environments / secrets never go into git
+*.secret.properties
+postman/*.secret.postman_environment.json
+.env
+.allure/

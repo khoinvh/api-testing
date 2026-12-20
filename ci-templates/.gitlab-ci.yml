@@ -1,0 +1,50 @@
+# GitLab CI for the API test suite.
+# Set API_USER / API_PASS as masked CI/CD variables in Settings > CI/CD > Variables.
+stages:
+  - test
+  - report
+
+variables:
+  ENV: staging
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+cache:
+  paths:
+    - .m2/repository
+
+api-tests:
+  stage: test
+  image: eclipse-temurin:17-jdk
+  script:
+    - ./mvnw -B test -Denv=$ENV
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    paths:
+      - target/allure-results
+    expire_in: 14 days
+
+allure-report:
+  stage: report
+  image: eclipse-temurin:17-jdk
+  when: always
+  needs: ["api-tests"]
+  script:
+    - sh tools/allure-report.sh
+  artifacts:
+    when: always
+    paths:
+      - target/allure-report
+    expire_in: 14 days
+
+postman:
+  stage: test
+  image: node:20
+  script:
+    - npx --yes -p newman -p newman-reporter-htmlextra newman run postman/restful-booker.postman_collection.json
+      -e postman/restful-booker.postman_environment.json -r cli,htmlextra --reporter-htmlextra-export newman/report.html
+  artifacts:
+    when: always
+    paths:
+      - newman/report.html

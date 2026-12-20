@@ -1,0 +1,4 @@
+# Copy to staging.properties (or <client>.properties) and fill in. Run with: ./mvnw test -Denv=staging
+base.url=https://staging.example.com/api
+# Credentials: DO NOT put them here. Export API_USER and API_PASS in your shell / CI secrets.
+max.response.ms=2000

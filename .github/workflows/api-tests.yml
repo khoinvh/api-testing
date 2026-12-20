@@ -1,0 +1,103 @@
+name: API tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 1 * * *"   # daily: catches API changes even without code changes
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: api-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rest-assured:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run tests
+        # The 5 "open-bug" tests fail on purpose (real bugs of the demo API), so failures must not stop the build here;
+        # the quality gate below fails the job only on UNEXPECTED failures.
+        # For a client project, pass credentials from repository secrets:
+        # env:
+        #   API_USER: ${{ secrets.API_USER }}
+        #   API_PASS: ${{ secrets.API_PASS }}
+        run: ./mvnw -B test -Dmaven.test.failure.ignore=true
+
+      - name: Restore report history (trend charts)
+        if: always()
+        continue-on-error: true
+        run: |
+          base="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/history"
+          mkdir -p target/allure-results/history
+          for f in history.json history-trend.json duration-trend.json categories-trend.json retry-trend.json; do
+            curl -sfL "$base/$f" -o "target/allure-results/history/$f" || true
+          done
+
+      - name: Build Allure reports
+        if: always()
+        run: |
+          tools/allure-report.sh                 # single file: target/allure-report/index.html
+          ALLURE=$(ls -d .allure/allure-*/bin/allure | head -1)
+          "$ALLURE" generate target/allure-results -o target/allure-site --clean   # multi-file site for Pages
+
+      - name: Upload single-file report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report-single-file
+          path: target/allure-report/index.html
+
+      - name: Upload report for GitHub Pages
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/allure-site
+
+      - name: Quality gate (fail only on unexpected failures)
+        if: always()
+        run: python3 tools/summarize_results.py
+
+  deploy-report:
+    needs: rest-assured
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Allure report to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  postman:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Postman collection with Newman
+        run: |
+          npx --yes -p newman -p newman-reporter-htmlextra newman run postman/restful-booker.postman_collection.json \
+            -e postman/restful-booker.postman_environment.json \
+            -r cli,htmlextra --reporter-htmlextra-export newman/report.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: newman-report
+          path: newman/report.html

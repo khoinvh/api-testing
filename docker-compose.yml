@@ -1,0 +1,7 @@
+# Optional: run the demo API locally instead of using the public instance.
+#   docker compose up -d      then      ./mvnw test -Denv=local
+services:
+  restful-booker:
+    image: mwinteringham/restfulbooker:latest
+    ports:
+      - "3001:3001"
